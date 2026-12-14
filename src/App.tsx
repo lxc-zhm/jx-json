@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { history, historyKeymap, defaultKeymap } from '@codemirror/commands'
+import { history, historyKeymap, defaultKeymap, isolateHistory } from '@codemirror/commands'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { Formatter } from './engine/formatController'
@@ -215,10 +215,7 @@ export default function App() {
   const runNow = useCallback(() => {
     window.clearTimeout(debounceRef.current)
     if (!autoFormatRef.current) return // 立即美化关闭：输入不触发格式化
-    const doc = editorRef.current?.state.doc
-    const text = doc?.toString() ?? ''
-    setInChars(text.length)
-    setInLines(doc?.lines ?? 1)
+    const text = editorRef.current?.state.doc.toString() ?? ''
     if (!text.trim()) {
       setModel(null)
       setStatus({ kind: 'idle' })
@@ -249,6 +246,7 @@ export default function App() {
             if (!update.docChanged) return
             update.view.dom.classList.toggle('long-single-line', update.state.doc.lines === 1 && update.state.doc.length > 50000)
             setInChars(update.state.doc.length)
+            setInLines(update.state.doc.lines)
             schedule()
           }),
         ],
@@ -260,6 +258,38 @@ export default function App() {
       editor.destroy()
     }
   }, [schedule])
+
+  const compactInput = useCallback(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    const original = editor.state.doc.toString()
+    const text = original.replace(/^\uFEFF/, '')
+    if (!text.trim()) return
+
+    try {
+      JSON.parse(text)
+    } catch {
+      window.alert('压缩失败：请输入有效的 JSON')
+      return
+    }
+
+    // 保留数字、转义和重复键的原始写法，只移除字符串之外的空白。
+    let inString = false
+    const compact = text.replace(/\\.|"|[ \t\r\n]+/g, (token) => {
+      if (token === '"') {
+        inString = !inString
+        return token
+      }
+      return inString ? token : ''
+    })
+    if (compact === original) return
+
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: compact },
+      annotations: isolateHistory.of('full'),
+    })
+    editor.focus()
+  }, [])
 
   const onToggleFold = useCallback((line: number) => {
     foldRef.current.toggle(line)
@@ -299,10 +329,30 @@ export default function App() {
 
       <main className="main" ref={mainRef}>
         <section className="pane" style={{ flex: `0 0 calc((100% - ${SPLIT_W}px) * ${ratio})` }}>
-          <div className="pane-head">
+          <div className="pane-head input-head">
             <span>输入（原始 JSON）</span>
             <span className="pane-head-right">
               <span className="dim">{inChars.toLocaleString()} 字符 · {inLines.toLocaleString()} 行</span>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={compactInput}
+                disabled={inChars === 0}
+                aria-label="压缩"
+                title="压缩为一行"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h16M12 2v6m-3-3 3 3 3-3M12 22v-6m-3 3 3-3 3 3" />
+                </svg>
+              </button>
               <label className="chk" title="解析失败时尝试修复残缺或宽松语法的 JSON（不改动输入框）">
                 <input type="checkbox" checked={autoRepair} onChange={toggleAutoRepair} />
                 自动补全

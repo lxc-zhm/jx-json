@@ -129,11 +129,12 @@ header .sub {
   cursor: pointer;
 }
 
-/* pane-head 右侧分组：统计数字 + 自动补全开关 */
 .pane-head-right {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  white-space: nowrap;
 }
 
 .btn.icon-btn {
@@ -222,6 +223,13 @@ body.splitting {
   border-bottom: 1px solid var(--border);
   background: var(--panel);
   flex: none;
+}
+
+.input-head {
+  height: auto;
+  min-height: 30px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 
 .dim {
